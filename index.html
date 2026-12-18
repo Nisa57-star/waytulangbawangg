@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Misi Nelayan: Selamatkan Sungai Way Tulang Bawang</title>
+    <!-- Tailwind CSS untuk tata letak responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Tone.js untuk efek suara interaktif -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        h1, h2, h3, .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Animasi tombol bergaya game */
+        .game-btn {
+            transition: all 0.12s ease;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.22);
+        }
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0,0,0,0.22);
+        }
+        .bin-pulse {
+            animation: pulseGlow 1s ease-in-out infinite;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.04); filter: brightness(1.12); box-shadow: 0 0 0 4px #fde047, 0 8px 20px rgba(0,0,0,0.3); }
+        }
+
+        /* Animasi umpan balik melayang */
+        @keyframes popUp {
+            0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+            20% { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+            80% { opacity: 1; transform: translate(-50%, -8px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -22px) scale(0.9); }
+        }
+        .feedback-pop {
+            animation: popUp 1.9s forwards;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="bg-sky-100 min-h-screen flex flex-col justify-between">
+
+    <!-- Header & Panel Skor -->
+    <header class="bg-gradient-to-r from-emerald-700 to-teal-600 text-white shadow-lg p-2.5 sm:p-3.5 z-20 relative">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-white/20 p-1.5 sm:p-2 rounded-2xl text-2xl sm:text-3xl shadow-inner">🚣</div>
+                <div>
+                    <h1 class="text-base sm:text-xl font-bold tracking-wide leading-tight">Nelayan Penjaga Sungai Way Tulang Bawang</h1>
+                    <p class="text-[11px] sm:text-xs text-emerald-100">Gerakkan perahu, tangkap sampah dengan jaring, lalu pilah!</p>
+                </div>
+            </div>
+
+            <!-- Statistik Permainan -->
+            <div class="flex items-center gap-2 sm:gap-4 w-full sm:w-auto justify-center">
+                <!-- Indikator Kualitas Air -->
+                <div class="bg-black/25 px-2.5 py-1 rounded-xl flex flex-col min-w-[115px] sm:min-w-[150px]">
+                    <div class="flex justify-between text-[11px] font-semibold mb-0.5">
+                        <span>Kualitas Air</span>
+                        <span id="water-quality-text">20%</span>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-2 overflow-hidden">
+                        <div id="water-quality-bar" class="bg-amber-700 h-2 rounded-full transition-all duration-500" style="width: 20%"></div>
+                    </div>
+                </div>
+
+                <!-- Skor -->
+                <div class="bg-amber-400 text-amber-950 px-3 py-1 rounded-xl font-game font-bold text-sm sm:text-base shadow flex items-center gap-1">
+                    <span>⭐</span>
+                    <span id="score-display">0</span>
+                </div>
+
+                <!-- Progres Sampah -->
+                <div class="bg-white/20 px-2.5 py-1 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-1">
+                    <span>🗑️</span>
+                    <span id="remaining-display">0/12</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Area Utama Game -->
+    <main class="flex-1 flex flex-col max-w-6xl w-full mx-auto p-2.5 sm:p-4 gap-2.5 sm:gap-3 relative">
+
+        <!-- Banner Umpan Balik -->
+        <div id="feedback-banner" class="hidden fixed top-20 left-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl font-semibold text-xs sm:text-sm text-white text-center max-w-[90vw] pointer-events-none"></div>
+
+        <!-- Kanvas Permainan Sungai & Nelayan -->
+        <section class="relative flex-1 min-h-[290px] sm:min-h-[380px] rounded-3xl overflow-hidden shadow-xl border-4 border-emerald-800/40 bg-sky-300">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- Badge Sampah Tertangkap (Muncul saat menunggu dipilah) -->
+            <div id="caught-badge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-sm border-4 border-amber-400 rounded-2xl px-4 py-2 shadow-2xl flex items-center gap-3 z-20">
+                <span id="caught-emoji" class="text-3xl sm:text-4xl">🧴</span>
+                <div class="text-left">
+                    <div class="text-[10px] sm:text-xs font-bold text-amber-600 uppercase tracking-wide">Sampah Tertangkap!</div>
+                    <div id="caught-name" class="font-game font-bold text-slate-800 text-sm sm:text-base leading-tight">Botol Plastik</div>
+                    <div class="text-[10px] text-slate-500">Pilih tong sampah di bawah ⬇️</div>
+                </div>
+            </div>
+
+            <!-- Kontrol Layar Sentuh / Tombol Perahu di Sisi Kiri & Kanan -->
+            <div class="absolute bottom-3 left-3 flex gap-2 z-10 sm:opacity-80 hover:opacity-100">
+                <button id="btn-left" type="button" aria-label="Geser Kiri" class="game-btn bg-white/85 active:bg-white text-slate-800 font-bold w-11 h-11 rounded-full flex items-center justify-center text-lg border-2 border-emerald-600/40">◀</button>
+                <button id="btn-right" type="button" aria-label="Geser Kanan" class="game-btn bg-white/85 active:bg-white text-slate-800 font-bold w-11 h-11 rounded-full flex items-center justify-center text-lg border-2 border-emerald-600/40">▶</button>
+            </div>
+            <div class="absolute bottom-3 right-3 z-10">
+                <button id="btn-cast" type="button" class="game-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white font-game font-bold px-4 py-2.5 rounded-full text-xs sm:text-sm border-2 border-yellow-200 flex items-center gap-1.5">
+                    <span>🎣</span> LEMPAR JARING
+                </button>
+            </div>
+        </section>
+
+        <!-- Area Tempat Penampungan Sampah (3 Kategori) -->
+        <section id="bins-section" class="grid grid-cols-3 gap-2 sm:gap-4 z-20">
+            <!-- Tong 1: Organik -->
+            <button type="button" data-bin="organik" class="bin-target game-btn bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 text-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 flex flex-col items-center justify-center border-2 sm:border-4 border-emerald-300/60 cursor-pointer focus:outline-none">
+                <div class="text-2xl sm:text-4xl mb-0.5 sm:mb-1 drop-shadow-md pointer-events-none">🍃</div>
+                <h2 class="font-game font-bold text-xs sm:text-lg tracking-wide pointer-events-none">ORGANIK</h2>
+                <p class="text-[10px] sm:text-xs text-emerald-100 text-center hidden sm:block pointer-events-none">Sisa makanan, daun, mudah terurai</p>
+            </button>
+
+            <!-- Tong 2: Anorganik -->
+            <button type="button" data-bin="anorganik" class="bin-target game-btn bg-gradient-to-b from-amber-400 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-amber-950 rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 flex flex-col items-center justify-center border-2 sm:border-4 border-amber-200/70 cursor-pointer focus:outline-none">
+                <div class="text-2xl sm:text-4xl mb-0.5 sm:mb-1 drop-shadow-md pointer-events-none">♻️</div>
+                <h2 class="font-game font-bold text-xs sm:text-lg tracking-wide pointer-events-none">ANORGANIK</h2>
+                <p class="text-[10px] sm:text-xs text-amber-900 text-center hidden sm:block pointer-events-none">Plastik, kaleng, kaca, daur ulang</p>
+            </button>
+
+            <!-- Tong 3: Limbah Berbahaya (B3) -->
+            <button type="button" data-bin="berbahaya" class="bin-target game-btn bg-gradient-to-b from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 text-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 flex flex-col items-center justify-center border-2 sm:border-4 border-rose-300/60 cursor-pointer focus:outline-none">
+                <div class="text-2xl sm:text-4xl mb-0.5 sm:mb-1 drop-shadow-md pointer-events-none">☣️</div>
+                <h2 class="font-game font-bold text-xs sm:text-lg tracking-wide pointer-events-none">BERBAHAYA (B3)</h2>
+                <p class="text-[10px] sm:text-xs text-rose-100 text-center hidden sm:block pointer-events-none">Baterai, oli, pestisida, beracun</p>
+            </button>
+        </section>
+    </main>
+
+    <!-- Footer Kontrol -->
+    <footer class="p-2 text-center">
+        <button id="restart-btn" class="game-btn bg-sky-600 hover:bg-sky-500 text-white font-semibold px-5 py-1.5 rounded-full text-xs sm:text-sm inline-flex items-center gap-1.5">
+            🔄 Ulangi Permainan
+        </button>
+    </footer>
+
+    <!-- Modal Awal -->
+    <div id="start-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border-4 border-emerald-500 text-center">
+            <div class="text-5xl sm:text-6xl mb-2">🚣🌊</div>
+            <h2 class="font-game text-2xl sm:text-3xl font-bold text-emerald-800 mb-2">Misi Nelayan Way Tulang Bawang!</h2>
+            <p class="text-slate-600 text-xs sm:text-sm mb-4">
+                Jadilah nelayan penjaga sungai! Gerakkan perahumu untuk menangkap sampah yang hanyut di sungai, lalu pilah ke tong sampah yang benar agar air kembali jernih.
+            </p>
+            <div class="bg-emerald-50 rounded-2xl p-4 text-left text-xs sm:text-sm text-slate-700 space-y-2 mb-5 border border-emerald-200">
+                <p><strong>1. Gerakkan Perahu:</strong> Gunakan tombol panah <strong>◀ / ▶</strong> di keyboard atau tombol di layar.</p>
+                <p><strong>2. Lempar Jaring:</strong> Tekan <strong>Spasi</strong>, klik/ketuk sungai, atau tekan tombol <strong>Lempar Jaring</strong>.</p>
+                <p><strong>3. Pilah Sampah:</strong> Saat sampah tertangkap, klik tong <strong>Organik (Hijau)</strong>, <strong>Anorganik (Kuning)</strong>, atau <strong>Berbahaya B3 (Merah)</strong>!</p>
+            </div>
+            <button id="start-game-btn" class="game-btn w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-game font-bold text-lg sm:text-xl py-3 rounded-2xl">
+                MULAI BERLAYAR! 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Kemenangan & Pertanyaan Refleksi -->
+    <div id="win-modal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border-4 border-sky-400 text-center max-h-[90vh] overflow-y-auto">
+            <div class="text-5xl mb-2">🎉🐟✨</div>
+            <h2 class="font-game text-2xl sm:text-3xl font-bold text-sky-700 mb-1">Sungai Kembali Bersih!</h2>
+            <p class="text-slate-600 text-sm mb-4">Hebat, Nelayan Penjaga Sungai! Ekosistem DAS Way Tulang Bawang kini jernih dan ikan-ikan kembali sehat.</p>
+
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3 mb-4 inline-flex items-center gap-3">
+                <span class="text-2xl">🏆</span>
+                <div class="text-left">
+                    <div class="text-xs text-amber-800 font-semibold">Skor Akhir Kamu</div>
+                    <div id="final-score" class="font-game text-2xl font-bold text-amber-600">0</div>
+                </div>
+            </div>
+
+            <!-- Tantangan Refleksi -->
+            <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-left mb-4">
+                <h3 class="font-bold text-sky-900 text-sm sm:text-base mb-1">💡 Tantangan Penjaga Sungai:</h3>
+                <p class="text-xs sm:text-sm text-sky-800 mb-2.5">
+                    Mengapa membuang sampah pada tempatnya penting untuk menjaga kualitas air dan kehidupan organisme di sungai?
+                </p>
+                <textarea id="reflection-input" rows="3" placeholder="Tuliskan pendapatmu di sini..." class="w-full p-3 rounded-xl border border-sky-300 focus:ring-2 focus:ring-sky-500 focus:outline-none text-sm"></textarea>
+                <p id="reflection-feedback" class="hidden text-xs text-emerald-700 font-semibold mt-2 bg-emerald-100 p-2 rounded-lg">
+                    ✅ Terima kasih atas jawaban hebatmu! Memilah dan membuang sampah pada tempatnya mencegah zat beracun & mikroplastik mencemari air serta menjaga kadar oksigen bagi ikan dan organisme sungai.
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="submit-reflection-btn" class="game-btn flex-1 bg-sky-600 hover:bg-sky-500 text-white font-semibold py-3 rounded-2xl text-sm">
+                    Kirim Jawaban
+                </button>
+                <button id="play-again-btn" class="game-btn flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-2xl text-sm">
+                    Berlayar Lagi 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Data Sampah Sungai Way Tulang Bawang ---
+        const TRASH_DATA = [
+            { id: 't1', name: 'Kulit Pisang', emoji: '🍌', type: 'organik', fact: 'Sisa buah bisa diolah menjadi kompos!' },
+            { id: 't2', name: 'Daun Kering', emoji: '🍂', type: 'organik', fact: 'Daun mudah terurai secara alami.' },
+            { id: 't3', name: 'Sisa Sayur', emoji: '🥬', type: 'organik', fact: 'Sisa makanan termasuk sampah organik.' },
+            { id: 't4', name: 'Tulang Ikan', emoji: '🦴', type: 'organik', fact: 'Mudah terurai oleh bakteri pengurai.' },
+            { id: 't5', name: 'Botol Plastik', emoji: '🧴', type: 'anorganik', fact: 'Plastik butuh ratusan tahun untuk terurai!' },
+            { id: 't6', name: 'Kaleng Minuman', emoji: '🥫', type: 'anorganik', fact: 'Kaleng logam dapat didaur ulang.' },
+            { id: 't7', name: 'Kantong Kresek', emoji: '🛍️', type: 'anorganik', fact: 'Kantong plastik berbahaya bagi ikan.' },
+            { id: 't8', name: 'Botol Kaca', emoji: '🍾', type: 'anorganik', fact: 'Kaca termasuk sampah anorganik daur ulang.' },
+            { id: 't9', name: 'Baterai Bekas', emoji: '🔋', type: 'berbahaya', fact: 'Mengandung logam berat yang meracuni air!' },
+            { id: 't10', name: 'Lampu Neon', emoji: '💡', type: 'berbahaya', fact: 'Mengandung merkuri berbahaya (Limbah B3).' },
+            { id: 't11', name: 'Botol Pestisida', emoji: '☠️', type: 'berbahaya', fact: 'Zat kimia beracun mematikan biota sungai.' },
+            { id: 't12', name: 'Oli Bekas', emoji: '🛢️', type: 'berbahaya', fact: 'Minyak/oli menutup oksigen di permukaan air!' }
+        ];
+
+        // --- Setup Canvas & DOM ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const remainingDisplay = document.getElementById('remaining-display');
+        const waterQualityText = document.getElementById('water-quality-text');
+        const waterQualityBar = document.getElementById('water-quality-bar');
+        const feedbackBanner = document.getElementById('feedback-banner');
+        const caughtBadge = document.getElementById('caught-badge');
+        const caughtEmoji = document.getElementById('caught-emoji');
+        const caughtName = document.getElementById('caught-name');
+        const startModal = document.getElementById('start-modal');
+        const winModal = document.getElementById('win-modal');
+        const finalScoreEl = document.getElementById('final-score');
+        const reflectionInput = document.getElementById('reflection-input');
+        const reflectionFeedback = document.getElementById('reflection-feedback');
+        const binButtons = document.querySelectorAll('.bin-target');
+
+        // --- Variabel State Permainan ---
+        let gameStarted = false;
+        let score = 0;
+        let clearedCount = 0;
+        const totalTrash = TRASH_DATA.length;
+        let waveTime = 0;
+        let synth = null;
+
+        // Dimensi dinamis canvas
+        let width = 800;
+        let height = 400;
+        let waterSurfaceY = 120;
+
+        // State Perahu Nelayan
+        const boat = {
+            x: 400,
+            speed: 320,
+            dir: 0, // -1 kiri, 1 kanan, 0 diam
+            targetX: null
+        };
+
+        // State Jaring / Kail
+        const hook = {
+            state: 'idle', // 'idle' | 'down' | 'up' | 'caught'
+            length: 20,
+            maxLength: 260,
+            speed: 360,
+            caughtItem: null
+        };
+
+        // Daftar sampah & ikan di sungai
+        let trashItems = [];
+        let fishList = [];
+        let keys = {};
+
+        // --- Inisialisasi Audio Tone.js ---
+        function initAudio() {
+            try {
+                if (!synth && typeof Tone !== 'undefined') {
+                    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                }
+            } catch (e) {
+                console.warn('Audio tidak tersedia:', e);
+            }
+        }
+
+        function playSound(type) {
+            try {
+                if (!synth) return;
+                if (Tone.context.state !== 'running') Tone.context.resume();
+                const now = Tone.now();
+                if (type === 'cast') {
+                    synth.triggerAttackRelease('G4', '16n', now);
+                } else if (type === 'catch') {
+                    synth.triggerAttackRelease(['D5', 'A5'], '16n', now);
+                } else if (type === 'correct') {
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease(['A2', 'Bb2'], '8n', now);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease('C5', '8n', now);
+                    synth.triggerAttackRelease('E5', '8n', now + 0.12);
+                    synth.triggerAttackRelease('G5', '8n', now + 0.24);
+                    synth.triggerAttackRelease('C6', '4n', now + 0.36);
+                }
+            } catch (e) {}
+        }
+
+        // --- Resize Canvas Responsif ---
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width || 800;
+            canvas.height = rect.height || 360;
+            width = canvas.width;
+            height = canvas.height;
+            waterSurfaceY = Math.max(95, Math.min(130, height * 0.32));
+            hook.maxLength = height - waterSurfaceY - 25;
+            if (boat.x > width - 50) boat.x = width / 2;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // --- Menampilkan Pesan Umpan Balik ---
+        let feedbackTimeout;
+        function showFeedback(message, isSuccess) {
+            clearTimeout(feedbackTimeout);
+            feedbackBanner.textContent = message;
+            feedbackBanner.className = `fixed top-20 left-1/2 z-50 px-4 py-2 rounded-2xl shadow-xl font-semibold text-xs sm:text-sm text-white text-center max-w-[90vw] pointer-events-none feedback-pop ${
+                isSuccess ? 'bg-emerald-600 border-2 border-emerald-300' : 'bg-rose-600 border-2 border-rose-300'
+            }`;
+            feedbackBanner.classList.remove('hidden');
+            feedbackTimeout = setTimeout(() => {
+                feedbackBanner.classList.add('hidden');
+            }, 2000);
+        }
+
+        // --- Update HUD & Kualitas Air ---
+        function updateUI() {
+            const progress = clearedCount / totalTrash;
+            const qualityPercent = Math.round(20 + progress * 80);
+
+            scoreDisplay.textContent = score;
+            remainingDisplay.textContent = `${clearedCount}/${totalTrash}`;
+            waterQualityText.textContent = `${qualityPercent}%`;
+            waterQualityBar.style.width = `${qualityPercent}%`;
+
+            if (qualityPercent < 50) {
+                waterQualityBar.className = 'bg-amber-700 h-2 rounded-full transition-all duration-500';
+            } else if (qualityPercent < 85) {
+                waterQualityBar.className = 'bg-teal-400 h-2 rounded-full transition-all duration-500';
+            } else {
+                waterQualityBar.className = 'bg-sky-300 h-2 rounded-full transition-all duration-500';
+            }
+        }
+
+        // --- Highlight Tong Sampah saat ada sampah tertangkap ---
+        function setBinsHighlight(active) {
+            binButtons.forEach(btn => {
+                if (active) btn.classList.add('bin-pulse');
+                else btn.classList.remove('bin-pulse');
+            });
+        }
+
+        // --- Mulai / Reset Permainan ---
+        function resetGame() {
+            resizeCanvas();
+            score = 0;
+            clearedCount = 0;
+            boat.x = width / 2;
+            boat.targetX = null;
+            hook.state = 'idle';
+            hook.length = 22;
+            hook.caughtItem = null;
+            caughtBadge.classList.add('hidden');
+            setBinsHighlight(false);
+            winModal.classList.add('hidden');
+            reflectionInput.value = '';
+            reflectionFeedback.classList.add('hidden');
+
+            // Buat ikan-ikan latar belakang
+            fishList = [
+                { x: width * 0.2, y: waterSurfaceY + 70, speed: 45, dir: 1, emoji: '🐟' },
+                { x: width * 0.7, y: waterSurfaceY + 130, speed: 35, dir: -1, emoji: '🐠' },
+                { x: width * 0.45, y: waterSurfaceY + 185, speed: 50, dir: 1, emoji: '🐡' }
+            ];
+
+            // Acak dan sebar 12 sampah di sungai
+            const shuffled = [...TRASH_DATA].sort(() => Math.random() - 0.5);
+            trashItems = shuffled.map((item, idx) => {
+                const depthRatio = 0.22 + (idx % 3) * 0.26 + Math.random() * 0.08;
+                return {
+                    ...item,
+                    x: Math.random() * (width - 80) + 40,
+                    y: waterSurfaceY + (height - waterSurfaceY - 30) * depthRatio,
+                    vx: (Math.random() > 0.5 ? 1 : -1) * (25 + Math.random() * 35),
+                    bobPhase: Math.random() * Math.PI * 2,
+                    active: true
+                };
+            });
+
+            updateUI();
+        }
+
+        // --- Aksi Lempar Jaring ---
+        function castHook() {
+            if (!gameStarted) return;
+            if (hook.state === 'idle') {
+                hook.state = 'down';
+                playSound('cast');
+            } else if (hook.state === 'caught') {
+                showFeedback('Pilah dulu sampah yang tertangkap ke tong di bawah!', false);
+            }
+        }
+
+        // --- Memeriksa Pilihan Tong Sampah ---
+        function sortCaughtTrash(targetBinType) {
+            if (hook.state !== 'caught' || !hook.caughtItem) {
+                showFeedback('Tangkap sampah di sungai terlebih dahulu dengan jaring!', false);
+                return;
+            }
+
+            const item = hook.caughtItem;
+            if (item.type === targetBinType) {
+                score += 10;
+                clearedCount++;
+                playSound('correct');
+                showFeedback(`✅ Benar! ${item.name}: ${item.fact}`, true);
+
+                hook.caughtItem = null;
+                hook.state = 'idle';
+                caughtBadge.classList.add('hidden');
+                setBinsHighlight(false);
+                updateUI();
+
+                if (clearedCount === totalTrash) {
+                    setTimeout(() => {
+                        playSound('win');
+                        finalScoreEl.textContent = score;
+                        winModal.classList.remove('hidden');
+                    }, 600);
+                }
+            } else {
+                score = Math.max(0, score - 5);
+                playSound('wrong');
+                const labelMap = {
+                    organik: 'Organik (Hijau)',
+                    anorganik: 'Anorganik (Kuning)',
+                    berbahaya: 'Limbah Berbahaya (Merah)'
+                };
+                showFeedback(`❌ Salah tong! ${item.name} bukan sampah ${labelMap[targetBinType]}.`, false);
+                updateUI();
+            }
+        }
+
+        // --- Interpolasi Warna Air Berdasarkan Kebersihan ---
+        function getRiverColors() {
+            const p = clearedCount / totalTrash;
+            // Dari cokelat keruh -> hijau toska -> biru jernih
+            const r1 = Math.round(92 * (1 - p) + 14 * p);
+            const g1 = Math.round(74 * (1 - p) + 165 * p);
+            const b1 = Math.round(56 * (1 - p) + 233 * p);
+
+            const r2 = Math.round(62 * (1 - p) + 2 * p);
+            const g2 = Math.round(48 * (1 - p) + 132 * p);
+            const b2 = Math.round(35 * (1 - p) + 199 * p);
+
+            return {
+                top: `rgb(${r1}, ${g1}, ${b1})`,
+                bottom: `rgb(${r2}, ${g2}, ${b2})`
+            };
+        }
+
+        // --- Update Logika Game per Frame ---
+        let lastTime = 0;
+        function update(dt) {
+            waveTime += dt;
+
+            // Gerakan perahu
+            let moveDir = 0;
+            if (keys['ArrowLeft'] || keys['KeyA'] || boat.dir === -1) moveDir = -1;
+            if (keys['ArrowRight'] || keys['KeyD'] || boat.dir === 1) moveDir = 1;
+
+            if (moveDir !== 0 && hook.state === 'idle') {
+                boat.x += moveDir * boat.speed * dt;
+                boat.targetX = null;
+            } else if (boat.targetX !== null && hook.state === 'idle') {
+                const diff = boat.targetX - boat.x;
+                if (Math.abs(diff) > 5) {
+                    boat.x += Math.sign(diff) * Math.min(Math.abs(diff), boat.speed * 1.2 * dt);
+                } else {
+                    boat.targetX = null;
+                }
+            }
+
+            // Batasi perahu di dalam kanvas
+            boat.x = Math.max(55, Math.min(width - 55, boat.x));
+
+            // Gerakan ikan
+            fishList.forEach(fish => {
+                fish.x += fish.vx ? fish.vx * dt : fish.speed * fish.dir * dt;
+                if (fish.x > width + 30) { fish.x = width + 30; fish.dir = -1; }
+                if (fish.x < -30) { fish.x = -30; fish.dir = 1; }
+            });
+
+            // Gerakan sampah hanyut di sungai
+            trashItems.forEach(item => {
+                if (!item.active) return;
+                item.x += item.vx * dt;
+                item.bobPhase += dt * 2.5;
+                if (item.x > width - 25) { item.x = width - 25; item.vx = -Math.abs(item.vx); }
+                if (item.x < 25) { item.x = 25; item.vx = Math.abs(item.vx); }
+            });
+
+            // Logika Jaring / Kail Nelayan
+            const hookX = boat.x;
+            const hookStartY = waterSurfaceY - 2;
+            const hookY = hookStartY + hook.length;
+
+            if (hook.state === 'down') {
+                hook.length += hook.speed * dt;
+
+                // Cek tabrakan jaring dengan sampah
+                for (let i = 0; i < trashItems.length; i++) {
+                    const item = trashItems[i];
+                    if (!item.active) continue;
+                    const itemY = item.y + Math.sin(item.bobPhase) * 5;
+                    const dist = Math.hypot(hookX - item.x, hookY - itemY);
+                    if (dist < 30) {
+                        item.active = false;
+                        hook.caughtItem = item;
+                        hook.state = 'up';
+                        playSound('catch');
+                        break;
+                    }
+                }
+
+                // Jika menyentuh dasar sungai, tarik kembali
+                if (hook.length >= hook.maxLength) {
+                    hook.state = 'up';
+                }
+            } else if (hook.state === 'up') {
+                hook.length -= hook.speed * 1.15 * dt;
+                if (hook.length <= 22) {
+                    hook.length = 22;
+                    if (hook.caughtItem) {
+                        hook.state = 'caught';
+                        caughtEmoji.textContent = hook.caughtItem.emoji;
+                        caughtName.textContent = hook.caughtItem.name;
+                        caughtBadge.classList.remove('hidden');
+                        setBinsHighlight(true);
+                        showFeedback(`Sampah tertangkap! Pilah "${hook.caughtItem.name}" ke tong yang benar!`, true);
+                    } else {
+                        hook.state = 'idle';
+                    }
+                }
+            }
+        }
+
+        // --- Gambar Semua Elemen di Canvas ---
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Langit & Bukit Latar
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, waterSurfaceY);
+            skyGrad.addColorStop(0, '#7dd3fc');
+            skyGrad.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, waterSurfaceY);
+
+            // Matahari
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(width - 70, 42, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tepian sungai (Pepohonan/Semak hijau)
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.moveTo(0, waterSurfaceY);
+            for (let x = 0; x <= width; x += 60) {
+                ctx.arc(x + 30, waterSurfaceY, 32, Math.PI, 0);
+            }
+            ctx.fill();
+
+            // 2. Air Sungai
+            const riverColors = getRiverColors();
+            const waterGrad = ctx.createLinearGradient(0, waterSurfaceY, 0, height);
+            waterGrad.addColorStop(0, riverColors.top);
+            waterGrad.addColorStop(1, riverColors.bottom);
+            ctx.fillStyle = waterGrad;
+            ctx.fillRect(0, waterSurfaceY, width, height - waterSurfaceY);
+
+            // 3. Ikan-ikan (semakin jelas saat air bersih)
+            const fishOpacity = 0.15 + (clearedCount / totalTrash) * 0.85;
+            ctx.save();
+            ctx.globalAlpha = fishOpacity;
+            ctx.font = '26px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            fishList.forEach(fish => {
+                ctx.save();
+                ctx.translate(fish.x, Math.min(height - 25, fish.y));
+                if (fish.dir === 1) ctx.scale(-1, 1);
+                ctx.fillText(fish.emoji, 0, 0);
+                ctx.restore();
+            });
+            ctx.restore();
+
+            // 4. Gelombang Permukaan Air
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (let x = 0; x <= width; x += 15) {
+                const y = waterSurfaceY + Math.sin(x * 0.03 + waveTime * 3) * 4;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 5. Tali & Jaring Nelayan
+            const hookX = boat.x;
+            const hookStartY = waterSurfaceY - 4;
+            const hookY = hookStartY + hook.length;
+
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(hookX, hookStartY - 12);
+            ctx.lineTo(hookX, hookY);
+            ctx.stroke();
+
+            // Jaring kecil di ujung tali
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(hookX, hookY, 16, 0, Math.PI, false);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Jika ada sampah sedang ditarik naik oleh jaring
+            if (hook.caughtItem && hook.state === 'up') {
+                ctx.font = '30px serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(hook.caughtItem.emoji, hookX, hookY + 2);
+            }
+
+            // 6. Perahu & Nelayan
+            const boatBob = Math.sin(waveTime * 3) * 3;
+            const by = waterSurfaceY - 4 + boatBob;
+
+            ctx.save();
+            ctx.translate(boat.x, by);
+            // Nelayan (Emoji orang/topi)
+            ctx.font = '34px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('🧑‍🌾', -8, -8);
+
+            // Badan Perahu Kayu
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath();
+            ctx.moveTo(-48, -10);
+            ctx.lineTo(48, -10);
+            ctx.lineTo(34, 12);
+            ctx.lineTo(-34, 12);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#fde68a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+
+            // 7. Sampah-sampah yang hanyut di sungai
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            trashItems.forEach(item => {
+                if (!item.active) return;
+                const y = item.y + Math.sin(item.bobPhase) * 5;
+
+                // Lingkaran halus di belakang sampah agar mudah dilihat
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+                ctx.beginPath();
+                ctx.arc(item.x, y, 22, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = '26px serif';
+                ctx.fillText(item.emoji, item.x, y + 1);
+            });
+        }
+
+        // --- Game Loop Utama ---
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            if (gameStarted) {
+                update(dt);
+            }
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Event Listener Kontrol Keyboard ---
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space' || e.code === 'ArrowDown') {
+                e.preventDefault();
+                castHook();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // --- Event Listener Tombol Layar ---
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+        const btnCast = document.getElementById('btn-cast');
+
+        ['mousedown', 'touchstart'].forEach(evt => {
+            btnLeft.addEventListener(evt, (e) => { e.preventDefault(); boat.dir = -1; });
+            btnRight.addEventListener(evt, (e) => { e.preventDefault(); boat.dir = 1; });
+        });
+        ['mouseup', 'mouseleave', 'touchend'].forEach(evt => {
+            btnLeft.addEventListener(evt, () => { if (boat.dir === -1) boat.dir = 0; });
+            btnRight.addEventListener(evt, () => { if (boat.dir === 1) boat.dir = 0; });
+        });
+        btnCast.addEventListener('click', castHook);
+
+        // Klik/ketuk kanvas untuk memindahkan perahu & melempar jaring
+        canvas.addEventListener('pointerdown', (e) => {
+            if (!gameStarted || hook.state !== 'idle') return;
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            boat.targetX = clickX;
+            if (Math.abs(clickX - boat.x) < 45) {
+                castHook();
+            }
+        });
+
+        // Event Klik Tong Sampah
+        binButtons.forEach(bin => {
+            bin.addEventListener('click', () => {
+                sortCaughtTrash(bin.dataset.bin);
+            });
+        });
+
+        // Tombol Mulai, Ulangi, & Refleksi
+        document.getElementById('start-game-btn').addEventListener('click', () => {
+            initAudio();
+            startModal.classList.add('hidden');
+            gameStarted = true;
+            resetGame();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            initAudio();
+            gameStarted = true;
+            resetGame();
+        });
+
+        document.getElementById('play-again-btn').addEventListener('click', () => {
+            initAudio();
+            gameStarted = true;
+            resetGame();
+        });
+
+        document.getElementById('submit-reflection-btn').addEventListener('click', () => {
+            if (reflectionInput.value.trim().length > 3) {
+                reflectionFeedback.classList.remove('hidden');
+                playSound('correct');
+            } else {
+                showFeedback('Silakan tuliskan pendapatmu terlebih dahulu ya!', false);
+            }
+        });
+
+        // --- Inisialisasi Awal ---
+        window.onload = function() {
+            resizeCanvas();
+            resetGame();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
